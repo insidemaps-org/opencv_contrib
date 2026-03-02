@@ -45,7 +45,10 @@
 
 #include "precomp.hpp"
 
-
+#include <chrono>
+#include <iostream>
+#include <thread>
+ 
 /////////////////////////////////////////////////////////////////////////////////////////////
 cv::viz::Viz3d::VizImpl::VizImpl(const String &name) : spin_once_state_(false),
     window_position_(Vec2i(std::numeric_limits<int>::min())), widget_actor_map_(new WidgetActorMap)
@@ -176,6 +179,7 @@ void cv::viz::Viz3d::VizImpl::spinOnce(int time, bool force_redraw)
 #endif
         interactor_->SetRenderWindow(window_);
         interactor_->SetInteractorStyle(style_);
+        interactor_->Initialize();
         interactor_->AddObserver(vtkCommand::TimerEvent, timer_callback_);
         interactor_->AddObserver(vtkCommand::ExitEvent, exit_callback_);
         window_->AlphaBitPlanesOff();
@@ -193,10 +197,24 @@ void cv::viz::Viz3d::VizImpl::spinOnce(int time, bool force_redraw)
     if (force_redraw)
         local->Render();
 
-    timer_callback_->timer_id = local->CreateRepeatingTimer(std::max(1, time));
-    local->Start();
-    local->DestroyTimer(timer_callback_->timer_id);
+#if VTK_MAJOR_VERSION >= 9 && (VTK_MINOR_VERSION != 0 || VTK_BUILD_VERSION != 0) && (VTK_MINOR_VERSION != 0 || VTK_BUILD_VERSION != 1)
+    // All VTK 9 versions, except 9.0.0 and 9.0.1
+    // see https://github.com/PointCloudLibrary/pcl/blob/master/visualization/src/pcl_visualizer.cpp
+    if(local->IsA("vtkXRenderWindowInteractor")) {
+        local->ProcessEvents ();
+        std::this_thread::sleep_for (std::chrono::milliseconds (time));
+    }
+    else
+#endif
+    {
+        timer_callback_->timer_id = local->CreateRepeatingTimer(std::max(1, time));
+        local->Start();
+        local->DestroyTimer(timer_callback_->timer_id);
+    }
 }
+
+
+
 
 /////////////////////////////////////////////////////////////////////////////////////////////
 void cv::viz::Viz3d::VizImpl::setOffScreenRendering()
